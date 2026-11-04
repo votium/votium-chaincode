@@ -1,0 +1,69 @@
+name: Release chaincode → ECR
+
+# Publicar un chaincode:  git tag elections-v1.0.0 && git push origin elections-v1.0.0
+on:
+  push:
+    tags:
+      - "elections-v*.*.*"
+      - "candidates-v*.*.*"
+      - "voters-v*.*.*"
+      - "voting-v*.*.*"
+
+permissions:
+  id-token: write # OIDC hacia AWS (sin llaves guardadas)
+  contents: read
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Interpretar el tag
+        id: meta
+        run: |
+          CC="${GITHUB_REF_NAME%-v*}"
+          VERSION="${GITHUB_REF_NAME##*-v}"
+          case "$CC" in elections|candidates|voters|voting) ;; *) echo "Chaincode desconocido: $CC"; exit 1 ;; esac
+          echo "chaincode=$CC" >> "$GITHUB_OUTPUT"
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: chaincodes/${{ steps.meta.outputs.chaincode }}/package-lock.json
+
+      - name: Verificar common/ y correr tests
+        run: |
+          ./scripts/sync-common.sh --check
+          cd chaincodes/${{ steps.meta.outputs.chaincode }}
+          npm ci
+          npm test
+
+      - name: Credenciales AWS (OIDC)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Login en ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Build y push
+        env:
+          CC: ${{ steps.meta.outputs.chaincode }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+        run: |
+          IMAGE="$REGISTRY/votium/cc-$CC"
+          docker build -t "$IMAGE:$VERSION" -t "$IMAGE:sha-${GITHUB_SHA::7}" "chaincodes/$CC"
+          docker push --all-tags "$IMAGE"
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:$VERSION")
+          {
+            echo "### Chaincode \`$CC\` $VERSION publicado"
+            echo "- Imagen: \`$IMAGE:$VERSION\`"
+            echo "- Digest: \`$DIGEST\`"
+            echo "- Commit: \`$GITHUB_SHA\`"
+          } >> "$GITHUB_STEP_SUMMARY"
