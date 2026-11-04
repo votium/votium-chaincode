@@ -1,0 +1,12 @@
+{
+  "name": "votium-chaincodes",
+  "private": true,
+  "description": "Monorepo de chaincodes de Votium (Hyperledger Fabric, Node.js)",
+  "scripts": {
+    "sync": "./scripts/sync-common.sh",
+    "test:integration": "node --test integration/*.test.mjs"
+  },
+  "devDependencies": {
+    "@cloudflare/blindrsa-ts": "0.4.4"
+  }
+}
