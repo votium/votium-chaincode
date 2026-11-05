@@ -169,26 +169,3 @@ test("GetVotesByElection pagina y GetTally cuenta (incluye 0 votos)", async () =
     [3, 2, 0],
   );
 });
-
-test("GetLiveTally muestra el avance mientras la elección está ACTIVE", async () => {
-  const ctx = setup();
-  const c = new Voting();
-  await vote(ctx, "C1", N("1"));
-  await vote(ctx, "C1", N("2"));
-  await vote(ctx, "C2", N("3"));
-
-  const t = JSON.parse(await c.GetLiveTally(ctx.as("Org5MSP"), "E1")); // el auditor puede leer
-  assert.strictEqual(t.isFinal, false);
-  assert.strictEqual(t.total, 3);
-  assert.deepStrictEqual(
-    t.results.map((r) => r.votes),
-    [2, 1, 0],
-  );
-
-  await rejects(c.GetTally(ctx, "E1"), "RESULTS_NOT_AVAILABLE"); // el oficial sigue oculto
-
-  ctx.state.status = "CLOSED";
-  assert.strictEqual(JSON.parse(await c.GetLiveTally(ctx, "E1")).isFinal, true);
-  ctx.state.status = "CREATED";
-  await rejects(c.GetLiveTally(ctx, "E1"), "INVALID_STATE");
-});

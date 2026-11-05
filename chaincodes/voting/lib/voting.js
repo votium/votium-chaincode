@@ -126,29 +126,33 @@ class Voting extends Contract {
     });
   }
 
-  /** Conteo oficial por candidato (incluye 0 votos). Solo CLOSED/PUBLISHED. */
+  /** Conteo por candidato (incluye candidatos con 0 votos). Solo CLOSED/PUBLISHED. */
   async GetTally(ctx, electionId) {
     U.assertId(electionId, "electionId");
     const election = await U.getElection(ctx, electionId);
     this._assertResultsVisible(election);
-    return JSON.stringify(await this._countVotes(ctx, electionId, election));
-  }
-
-  /** Conteo EN CURSO: votos por candidato mientras la elección está ACTIVE (también CLOSED/PUBLISHED). Lectura: cualquier MSP. */
-  async GetLiveTally(ctx, electionId) {
-    U.assertId(electionId, "electionId");
-    const election = await U.getElection(ctx, electionId);
-    if (
-      ![U.STATES.ACTIVE, U.STATES.CLOSED, U.STATES.PUBLISHED].includes(
-        election.status,
-      )
-    ) {
-      U.fail(
-        "INVALID_STATE",
-        `La elección aún no tiene votos (estado: ${election.status})`,
-      );
+    const candidates = await U.listCandidates(ctx, electionId);
+    const counts = new Map(candidates.map((c) => [c.candidateId, 0]));
+    let total = 0;
+    const it = await ctx.stub.getStateByPartialCompositeKey("vote", [
+      electionId,
+    ]);
+    for (let r = await it.next(); !r.done; r = await it.next()) {
+      const v = JSON.parse(r.value.value.toString());
+      counts.set(v.candidateId, (counts.get(v.candidateId) || 0) + 1);
+      total += 1;
     }
-    return JSON.stringify(await this._countVotes(ctx, electionId, election));
+    await it.close();
+    return JSON.stringify({
+      electionId,
+      status: election.status,
+      total,
+      results: candidates.map((c) => ({
+        candidateId: c.candidateId,
+        name: c.name,
+        votes: counts.get(c.candidateId),
+      })),
+    });
   }
 }
 module.exports = Voting;
