@@ -13,17 +13,31 @@ permissions:
   id-token: write # OIDC hacia AWS (sin llaves guardadas)
   contents: read
 
+concurrency:
+  group: release-${{ github.ref_name }}
+  cancel-in-progress: false
+
 jobs:
   release:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verificar que el tag apunta a un commit de main
+        run: |
+          git fetch --no-tags origin main
+          if ! git merge-base --is-ancestor "$GITHUB_SHA" origin/main; then
+            echo "::error::El commit de $GITHUB_REF_NAME no pertenece a main. No se publica."
+            exit 1
+          fi
 
       - name: Interpretar el tag
         id: meta
         run: |
           CC="${GITHUB_REF_NAME%-v*}"
-          VERSION="${GITHUB_REF_NAME##*-v}"
+          VERSION="v${GITHUB_REF_NAME##*-v}"
           case "$CC" in elections|candidates|voters|voting) ;; *) echo "Chaincode desconocido: $CC"; exit 1 ;; esac
           echo "chaincode=$CC" >> "$GITHUB_OUTPUT"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -51,19 +65,66 @@ jobs:
         id: ecr
         uses: aws-actions/amazon-ecr-login@v2
 
-      - name: Build y push
+      # Los repos son inmutables: si esta versión ya existe, no se vuelve a publicar
+      - name: ¿Ya existe esta versión en ECR?
+        id: exists
+        env:
+          REPO: votium/cc-${{ steps.meta.outputs.chaincode }}
+          VERSION: ${{ steps.meta.outputs.version }}
+        run: |
+          if out=$(aws ecr describe-images --repository-name "$REPO" \
+                     --image-ids imageTag="$VERSION" 2>&1); then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+            echo "::warning::$REPO:$VERSION ya existe en ECR; se omite. Sube la versión para publicar cambios."
+          elif grep -q ImageNotFoundException <<<"$out"; then
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "$out"
+            exit 1
+          fi
+
+      - name: Preparar build arm64
+        if: steps.exists.outputs.exists == 'false'
+        uses: docker/setup-qemu-action@v3
+        with:
+          platforms: arm64
+
+      - uses: docker/setup-buildx-action@v3
+        if: steps.exists.outputs.exists == 'false'
+
+      - name: Build y push (linux/arm64)
+        id: build
+        if: steps.exists.outputs.exists == 'false'
+        uses: docker/build-push-action@v6
+        with:
+          context: chaincodes/${{ steps.meta.outputs.chaincode }}
+          platforms: linux/arm64
+          push: true
+          provenance: false
+          sbom: false
+          tags: ${{ steps.ecr.outputs.registry }}/votium/cc-${{ steps.meta.outputs.chaincode }}:${{ steps.meta.outputs.version }}
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+            org.opencontainers.image.version=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=cc-${{ steps.meta.outputs.chaincode }}
+          cache-to: type=gha,mode=max,scope=cc-${{ steps.meta.outputs.chaincode }}
+
+      - name: Resumen
         env:
           CC: ${{ steps.meta.outputs.chaincode }}
           VERSION: ${{ steps.meta.outputs.version }}
           REGISTRY: ${{ steps.ecr.outputs.registry }}
+          EXISTS: ${{ steps.exists.outputs.exists }}
+          DIGEST: ${{ steps.build.outputs.digest }}
         run: |
-          IMAGE="$REGISTRY/votium/cc-$CC"
-          docker build -t "$IMAGE:$VERSION" -t "$IMAGE:sha-${GITHUB_SHA::7}" "chaincodes/$CC"
-          docker push --all-tags "$IMAGE"
-          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' "$IMAGE:$VERSION")
           {
-            echo "### Chaincode \`$CC\` $VERSION publicado"
-            echo "- Imagen: \`$IMAGE:$VERSION\`"
-            echo "- Digest: \`$DIGEST\`"
+            if [ "$EXISTS" = "true" ]; then
+              echo "### Chaincode \`$CC\` $VERSION: ya estaba publicado, no se hizo nada"
+            else
+              echo "### Chaincode \`$CC\` $VERSION publicado (linux/arm64)"
+              echo "- Digest: \`$DIGEST\`"
+            fi
+            echo "- Imagen: \`$REGISTRY/votium/cc-$CC:$VERSION\`"
             echo "- Commit: \`$GITHUB_SHA\`"
           } >> "$GITHUB_STEP_SUMMARY"
