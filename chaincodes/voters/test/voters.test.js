@@ -97,3 +97,19 @@ test('MarkVotedBatch procesa mixtos y funciona tras el cierre', async () => {
   ctx.state.status = 'PUBLISHED';
   await rejects(c.MarkVotedBatch(ctx, 'E1', JSON.stringify([H1])), 'ELECTION_NOT_ACTIVE');
 });
+
+test('MarkVotedBatch escribe lo mismo sin importar el orden de claves leído (caché vs CouchDB)', async () => {
+  const run = async (reorder) => {
+    const { ctx, c } = await activeWithVoter();
+    await c.IssueToken(ctx, 'E1', H1);
+    const key = ctx.stub.createCompositeKey('voter', ['E1', H1]);
+    if (reorder) { // CouchDB devuelve las claves en otro orden que la caché del peer
+      const doc = JSON.parse(ctx.stub.state.get(key).toString());
+      const rev = Object.fromEntries(Object.entries(doc).reverse());
+      ctx.stub.state.set(key, Buffer.from(JSON.stringify(rev)));
+    }
+    await c.MarkVotedBatch(ctx, 'E1', JSON.stringify([H1]));
+    return ctx.stub.state.get(key).toString();
+  };
+  assert.strictEqual(await run(false), await run(true));
+});

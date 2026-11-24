@@ -98,7 +98,7 @@ class Voting extends Contract {
       signature,
     };
     await U.putJson(ctx, key, vote);
-    return JSON.stringify({ electionId, nullifier, accepted: true });
+    return U.stringify({ electionId, nullifier, accepted: true });
   }
 
   /** 10. Todos los votos de una elección (paginado). Solo CLOSED/PUBLISHED. Lectura: cualquier MSP (incl. Org5). */
@@ -117,7 +117,7 @@ class Voting extends Contract {
         bookmark || "",
       );
     const votes = await U.collect(iterator);
-    return JSON.stringify({
+    return U.stringify({
       electionId,
       count: votes.length,
       hasMore: votes.length === size,
@@ -143,7 +143,7 @@ class Voting extends Contract {
       total += 1;
     }
     await it.close();
-    return JSON.stringify({
+    return U.stringify({
       electionId,
       status: election.status,
       total,

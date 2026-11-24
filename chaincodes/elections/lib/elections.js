@@ -33,7 +33,7 @@ class Elections extends Contract {
     e.updatedBy = msp;
     await U.putJson(ctx, this._key(ctx, electionId), e);
     U.emit(ctx, 'ElectionStatusChanged', { electionId, status: to });
-    return JSON.stringify(e);
+    return U.stringify(e);
   }
 
   /** 1. Crear. signingPublicKey = llave pública RSA (PEM) con la que se verifican las firmas ciegas. */
@@ -64,7 +64,7 @@ class Elections extends Contract {
     };
     await U.putJson(ctx, key, e);
     U.emit(ctx, 'ElectionStatusChanged', { electionId, status: e.status });
-    return JSON.stringify(e);
+    return U.stringify(e);
   }
 
   /** 2. Iniciar: desde CREATED y con la fecha de la tx dentro de [startDate, endDate]. */
@@ -97,12 +97,12 @@ class Elections extends Contract {
 
   async GetElection(ctx, electionId) {
     U.assertId(electionId, 'electionId');
-    return JSON.stringify(await this._load(ctx, electionId));
+    return U.stringify(await this._load(ctx, electionId));
   }
 
   async ListElections(ctx) {
     const it = await ctx.stub.getStateByPartialCompositeKey('election', []);
-    return JSON.stringify(await U.collect(it));
+    return U.stringify(await U.collect(it));
   }
 }
 module.exports = Elections;
