@@ -26,7 +26,7 @@ class Candidates extends Contract {
 
     const c = { docType: 'candidate', electionId, candidateId, name: cleanName, registeredBy: msp, registeredAt: U.txTime(ctx) };
     await U.putJson(ctx, key, c);
-    return JSON.stringify(c);
+    return U.stringify(c);
   }
 
   async GetCandidate(ctx, electionId, candidateId) {
@@ -34,13 +34,13 @@ class Candidates extends Contract {
     U.assertId(candidateId, 'candidateId');
     const c = await U.readJson(ctx, this._key(ctx, electionId, candidateId));
     if (!c) U.fail('NOT_FOUND', `El candidato ${candidateId} no existe en la elección ${electionId}`);
-    return JSON.stringify(c);
+    return U.stringify(c);
   }
 
   async ListCandidates(ctx, electionId) {
     U.assertId(electionId, 'electionId');
     const it = await ctx.stub.getStateByPartialCompositeKey('candidate', [electionId]);
-    return JSON.stringify(await U.collect(it));
+    return U.stringify(await U.collect(it));
   }
 }
 module.exports = Candidates;

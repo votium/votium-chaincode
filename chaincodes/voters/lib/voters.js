@@ -70,7 +70,7 @@ class Voters extends Contract {
       });
       inserted += 1;
     }
-    return JSON.stringify({
+    return U.stringify({
       electionId,
       received: hashes.length,
       inserted,
@@ -84,7 +84,7 @@ class Voters extends Contract {
     U.assertHex64(voterHash, "voterHash");
     const v = await U.readJson(ctx, this._key(ctx, electionId, voterHash));
     if (!v)
-      return JSON.stringify({
+      return U.stringify({
         electionId,
         voterHash,
         status: VS.NOT_FOUND,
@@ -93,7 +93,7 @@ class Voters extends Contract {
       });
     const tokenActive =
       v.status === VS.ISSUED && U.txMillis(ctx) < Date.parse(v.tokenExpiresAt);
-    return JSON.stringify({
+    return U.stringify({
       electionId,
       voterHash,
       status: v.status,
@@ -139,7 +139,7 @@ class Voters extends Contract {
     v.issuedCount += 1;
     v.lastIssuedAt = U.txTime(ctx);
     await U.putJson(ctx, key, v);
-    return JSON.stringify({
+    return U.stringify({
       electionId,
       tokenExpiresAt: v.tokenExpiresAt,
       issuedCount: v.issuedCount,
@@ -186,13 +186,13 @@ class Voters extends Contract {
         res.rejected[0].reason,
         'No se pudo marcar al votante como "ya votó"',
       );
-    return JSON.stringify(res);
+    return U.stringify(res);
   }
 
   /** Igual que MarkVoted pero en lote (recomendado: rompe la correlación por tiempos con CastVote). */
   async MarkVotedBatch(ctx, electionId, voterHashesJson) {
     U.requireMsp(ctx, U.BACKEND);
-    return JSON.stringify(
+    return U.stringify(
       await this._markMany(ctx, electionId, this._parseHashes(voterHashesJson)),
     );
   }

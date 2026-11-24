@@ -93,11 +93,23 @@ exports.assertInWindow = (election, nowMs) => {
 };
 
 // ------------------------------------------------------------------ Estado
+// JSON con claves ordenadas. Con CouchDB, getState puede devolver el mismo documento con distinto
+// orden de claves según el peer (caché del peer = orden original; CouchDB = orden alfabético).
+// Sin esto, cada peer serializa distinto y el endorsement falla con "ProposalResponsePayloads do not match".
+const sortKeys = (v) => {
+  if (Array.isArray(v)) return v.map(sortKeys);
+  if (v === null || typeof v !== 'object' || v instanceof Date) return v;
+  const out = {};
+  for (const k of Object.keys(v).sort()) out[k] = sortKeys(v[k]);
+  return out;
+};
+exports.stringify = (obj) => JSON.stringify(sortKeys(obj));
+
 exports.readJson = async (ctx, key) => {
   const b = await ctx.stub.getState(key);
   return b && b.length ? JSON.parse(b.toString()) : null;
 };
-exports.putJson = (ctx, key, obj) => ctx.stub.putState(key, Buffer.from(JSON.stringify(obj)));
+exports.putJson = (ctx, key, obj) => ctx.stub.putState(key, Buffer.from(exports.stringify(obj)));
 
 exports.collect = async (iter) => {
   const out = [];
@@ -159,7 +171,7 @@ exports.verifyTokenSignature = (publicKeyPem, message, signatureB64) => {
   }
 };
 
-exports.emit = (ctx, name, payload) => ctx.stub.setEvent(name, Buffer.from(JSON.stringify(payload)));
+exports.emit = (ctx, name, payload) => ctx.stub.setEvent(name, Buffer.from(exports.stringify(payload)));
 
 exports.MSP = MSP;
 exports.ADMINS = ADMINS;
