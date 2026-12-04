@@ -7,6 +7,6 @@
     "test:integration": "node --test integration/*.test.mjs"
   },
   "devDependencies": {
-    "@cloudflare/blindrsa-ts": "0.4.4"
+    "@cloudflare/blindrsa-ts": "0.4.6"
   }
 }
